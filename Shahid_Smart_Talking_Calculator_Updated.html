@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087a50">
+<title>شاہد اسمارٹ بولنے والا کیلکولیٹر</title>
+<style>
+:root{--green:#087a50;--green2:#0b8b5d;--dark:#064b35;--pale:#e8f5ee;--white:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--green);color:white;font-family:system-ui,"Noto Nastaliq Urdu","Noto Sans Arabic",sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{text-align:center;font-size:25px;margin:10px 0 4px}
+.sub{text-align:center;margin:0 0 14px;color:#e2f4e9;font-size:14px}
+.panel{background:var(--dark);border:1px solid #63b78f;border-radius:18px;padding:16px;margin:12px 0}
+#expression{min-height:28px;color:#c9e9d8;font-size:18px;overflow-wrap:anywhere}
+#display{font-size:clamp(30px,8vw,44px);font-weight:700;text-align:left;direction:ltr;overflow-wrap:anywhere;min-height:56px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+button{border:1px solid #70c49a;border-radius:13px;background:var(--green2);color:white;padding:14px 5px;font-size:21px;font-weight:650;min-height:58px}
+button:active{filter:brightness(1.18);transform:scale(.98)}
+button.wide{grid-column:span 2}
+button.small{font-size:16px}
+.section-title{font-size:18px;font-weight:700;margin:2px 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1;font-size:16px;min-width:100px}
+input{width:100%;padding:12px;border:1px solid #70c49a;border-radius:10px;font-size:18px;margin:5px 0;background:#f6fff9;color:#073d2c}
+.result{font-size:18px;line-height:1.7;overflow-wrap:anywhere}
+.note{font-size:13px;color:#d5eee0;line-height:1.7}
+footer{text-align:center;font-size:12px;color:#d5eee0;padding:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>شاہد اسمارٹ بولنے والا کیلکولیٹر</h1>
+<p class="sub">زمردی سبز ڈیزائن • بڑی گنتی • اردو میں جواب</p>
+
+<section class="panel" aria-label="کیلکولیٹر">
+  <div id="expression"></div>
+  <div id="display" aria-live="polite">0</div>
+</section>
+<div class="keys">
+  <button class="small" onclick="clearAll()">صاف</button>
+  <button onclick="backspace()">⌫</button>
+  <button onclick="percent()">%</button>
+  <button onclick="chooseOp('/')">÷</button>
+  <button onclick="digit('7')">۷</button><button onclick="digit('8')">۸</button><button onclick="digit('9')">۹</button><button onclick="chooseOp('*')">×</button>
+  <button onclick="digit('4')">۴</button><button onclick="digit('5')">۵</button><button onclick="digit('6')">۶</button><button onclick="chooseOp('-')">−</button>
+  <button onclick="digit('1')">۱</button><button onclick="digit('2')">۲</button><button onclick="digit('3')">۳</button><button onclick="chooseOp('+')">+</button>
+  <button onclick="digit('0')" class="wide">۰</button><button onclick="digit('.')">۔</button><button onclick="calculate()">=</button>
+</div>
+<div class="row" style="margin-top:10px">
+  <button onclick="speakResult()">🔊 جواب سنائیں</button>
+  <button onclick="startVoice()" class="small">🎙️ بول کر حساب</button>
+</div>
+<p id="voiceStatus" class="note" aria-live="polite">آواز کے لیے انٹرنیٹ اور Chrome میں مائیک کی اجازت درکار ہو سکتی ہے۔ مثال: پانچ جمع تین۔</p>
+
+<section class="panel">
+  <div class="section-title">زمین کا رقبہ معلوم کریں</div>
+  <label for="length">لمبائی (فٹ)</label><input id="length" inputmode="decimal" type="number" placeholder="مثلاً 40">
+  <label for="width">چوڑائی (فٹ)</label><input id="width" inputmode="decimal" type="number" placeholder="مثلاً 40">
+  <button style="width:100%" onclick="areaCalc()">رقبہ معلوم کریں</button>
+  <div id="areaResult" class="result" aria-live="polite"></div>
+  <p class="note">اس کیلکولیٹر میں آپ کے طے کردہ حساب کے مطابق ایک مرلہ 225 مربع فٹ، ایک کنال 20 مرلے، اور ایک ایکڑ 8 کنال ہے۔</p>
+</section>
+<footer>پہلا ورژن — بنیادی حساب اور رقبے کا کیلکولیٹر</footer>
+</main>
+<script>
+let current='0', stored=null, operator=null, fresh=false, lastSpoken='';
+const display=document.getElementById('display'), expression=document.getElementById('expression');
+function show(){display.textContent=current; expression.textContent=stored!==null?`${stored} ${opSymbol(operator)}`:'';}
+function opSymbol(o){return ({'+':'+','-':'−','*':'×','/':'÷'})[o]||'';}
+function digit(d){
+ if(fresh){current='0';fresh=false}
+ if(d==='.' ){if(!current.includes('.')) current+='.'}
+ else current=current==='0'?d:current+d;
+ show();
+}
+function toValue(s){return s.includes('.')?Number(s):BigInt(s)}
+function fmt(v){if(typeof v==='bigint')return v.toString(); if(!Number.isFinite(v))throw Error('غلط حساب'); return Number(v.toPrecision(12)).toString();}
+function operate(a,b,o){
+ if(o==='+')return (typeof a==='bigint'&&typeof b==='bigint')?a+b:Number(a)+Number(b);
+ if(o==='-')return (typeof a==='bigint'&&typeof b==='bigint')?a-b:Number(a)-Number(b);
+ if(o==='*')return (typeof a==='bigint'&&typeof b==='bigint')?a*b:Number(a)*Number(b);
+ if(o==='/'){if(Number(b)===0)throw Error('صفر سے تقسیم نہیں ہو سکتی');return Number(a)/Number(b);}
+}
+function chooseOp(o){
+ if(operator!==null&&!fresh)calculate();
+ stored=current;operator=o;fresh=true;show();
+}
+function calculate(){
+ if(operator===null)return;
+ try{current=fmt(operate(toValue(stored),toValue(current),operator));stored=null;operator=null;fresh=true;show();lastSpoken=current;}
+ catch(e){current=e.message;stored=null;operator=null;fresh=true;show();}
+}
+function clearAll(){current='0';stored=null;operator=null;fresh=false;show();document.getElementById('areaResult').textContent='';}
+function backspace(){if(fresh)return;current=current.length>1?current.slice(0,-1):'0';show();}
+function percent(){try{current=fmt(Number(current)/100);fresh=false;show()}catch(e){current='غلط عدد';show()}}
+function urduDigits(s){return s.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
+function setVoiceStatus(msg){document.getElementById('voiceStatus').textContent=msg;}
+function speakResult(){
+ const value=display.textContent.trim();
+ if(!('speechSynthesis' in window)){setVoiceStatus('آپ کے Chrome میں آواز سنانے کی سہولت دستیاب نہیں۔ Chrome اپ ڈیٹ کریں۔');return;}
+ try{
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance('جواب ہے '+value);
+  u.lang='ur-PK'; u.rate=0.88; u.pitch=1;
+  const voices=speechSynthesis.getVoices();
+  const urVoice=voices.find(v=>/^ur(-|_)/i.test(v.lang)) || voices.find(v=>/urdu/i.test(v.name));
+  if(urVoice) u.voice=urVoice;
+  u.onstart=()=>setVoiceStatus('جواب سنایا جا رہا ہے۔');
+  u.onend=()=>setVoiceStatus('جواب مکمل سن لیا گیا۔ دوبارہ سننے کے لیے بٹن دبائیں۔');
+  u.onerror=()=>setVoiceStatus('آواز نہیں چل سکی۔ فون کا میڈیا والیوم بڑھائیں اور دوبارہ کوشش کریں۔');
+  speechSynthesis.speak(u);
+  setVoiceStatus('آواز تیار ہو رہی ہے…');
+ }catch(e){setVoiceStatus('آواز شروع نہیں ہو سکی: '+e.message);}
+}
+function normalizeSpokenNumber(t){
+ const digitMap={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9'};
+ t=t.replace(/[۰-۹]/g,d=>digitMap[d]);
+ const words={'صفر':'0','ایک':'1','اک':'1','دو':'2','تین':'3','چار':'4','پانچ':'5','چھ':'6','چھے':'6','سات':'7','آٹھ':'8','آٹھ':'8','نو':'9','دس':'10','گیارہ':'11','بارہ':'12','تیرہ':'13','چودہ':'14','پندرہ':'15','سولہ':'16','سترہ':'17','اٹھارہ':'18','انیس':'19','بیس':'20','تیس':'30','چالیس':'40','پچاس':'50','ساٹھ':'60','ستر':'70','اسی':'80','نوے':'90'};
+ for(const [w,n] of Object.entries(words)) t=t.replaceAll(w,n);
+ return t;
+}
+function startVoice(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){setVoiceStatus('اس Chrome میں اردو آواز پہچاننے کی سہولت دستیاب نہیں۔ Chrome اپ ڈیٹ کریں یا نیچے والا حساب لکھ کر بٹن استعمال کریں۔');return;}
+ let r;
+ try{
+  r=new SR(); r.lang='ur-PK'; r.interimResults=false; r.maxAlternatives=3;
+  setVoiceStatus('مائیک سن رہا ہے۔ مثال بولیں: پانچ جمع تین، یا ۲۰ ضرب ۴۔');
+  r.onresult=e=>{
+   const said=e.results[0][0].transcript;
+   const t=normalizeSpokenNumber(said);
+   const nums=t.match(/\d+(?:\.\d+)?/g);
+   let op=null;
+   if(/جمع|پلس|\+/.test(t))op='+';
+   else if(/تفریق|منفی|مائنس|−/.test(t))op='-';
+   else if(/ضرب|گنا|ملٹی پلائی|×|\*/.test(t))op='*';
+   else if(/تقسیم|تقسیم کریں|بٹا|ڈوائیڈ|÷|\//.test(t))op='/';
+   if(nums && nums.length>=2 && op){
+    try{
+     const ans=fmt(operate(Number(nums[0]),Number(nums[1]),op));
+     current=ans;stored=null;operator=null;fresh=true;show();lastSpoken=ans;
+     setVoiceStatus('آپ نے کہا: '+said+'۔ جواب: '+ans);
+     speakResult();
+    }catch(err){setVoiceStatus('حساب میں مسئلہ: '+err.message);}
+   }else if(nums && nums.length===1){
+    current=nums[0];stored=null;operator=null;fresh=false;show();
+    setVoiceStatus('آپ نے کہا: '+said+'۔ عدد درج کر دیا ہے؛ مکمل حساب کے لیے دونوں عدد اور جمع، تفریق، ضرب یا تقسیم بولیں۔');
+   }else{
+    setVoiceStatus('آپ نے کہا: '+said+'۔ سمجھ نہیں آیا۔ مثال: پانچ جمع تین۔');
+   }
+  };
+  r.onerror=e=>{
+   const messages={ 'not-allowed':'مائیک کی اجازت بند ہے۔ Chrome کی Site settings میں Microphone کو Allow کریں۔','service-not-allowed':'Chrome کو مائیک کی اجازت دیں۔','no-speech':'آواز سنائی نہیں دی۔ دوبارہ بولیں۔','network':'انٹرنیٹ کنکشن چیک کریں۔','audio-capture':'فون کا مائیک دستیاب نہیں؛ مائیک چیک کریں۔'};
+   setVoiceStatus(messages[e.error]||('آواز کی خرابی: '+e.error));
+  };
+  r.onend=()=>{};
+  r.start();
+ }catch(e){setVoiceStatus('مائیک شروع نہیں ہو سکا۔ Chrome میں فائل کھول کر دوبارہ کوشش کریں۔ '+e.message);}
+}
+function areaCalc(){
+ const l=Number(document.getElementById('length').value),w=Number(document.getElementById('width').value);
+ if(!(l>0&&w>0)){document.getElementById('areaResult').textContent='براہ کرم لمبائی اور چوڑائی درست درج کریں۔';return;}
+ const sq=l*w,marla=sq/225,kanal=sq/4500,acre=sq/36000,yd=sq/9;
+ document.getElementById('areaResult').textContent=`کل رقبہ: ${sq.toLocaleString('en-US')} مربع فٹ\n${marla.toFixed(4)} مرلہ • ${kanal.toFixed(4)} کنال • ${acre.toFixed(6)} ایکڑ\n${yd.toFixed(2)} مربع گز`;
+}
+show();
+</script>
+</body>
+</html>
